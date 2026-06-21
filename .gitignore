@@ -1,0 +1,6 @@
+venv/
+__pycache__/
+*.pyc
+.gemini/
+.system_generated/
+shared_data/output.png

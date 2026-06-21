@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Docker Sandbox Agent Control Center</title>
+    <!-- Modern Premium Typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;600&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #080912;
+            --card-bg: rgba(16, 18, 36, 0.7);
+            --border-color: rgba(255, 255, 255, 0.08);
+            --accent-cyan: #00f0ff;
+            --accent-purple: #9d4edd;
+            --accent-green: #390099;
+            --text-main: #e2e8f0;
+            --text-muted: #748094;
+            --terminal-bg: #0d0e15;
+            --success-glow: rgba(0, 240, 255, 0.2);
+            --error-glow: rgba(255, 0, 110, 0.2);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg-color);
+            background-image: 
+                radial-gradient(at 10% 20%, rgba(157, 78, 221, 0.1) 0px, transparent 50%),
+                radial-gradient(at 90% 80%, rgba(0, 240, 255, 0.08) 0px, transparent 50%);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+        }
+
+        /* Header Style */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px 40px;
+            background: rgba(8, 9, 18, 0.6);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--border-color);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .logo-section {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .logo-section svg {
+            width: 32px;
+            height: 32px;
+            filter: drop-shadow(0 0 8px var(--accent-cyan));
+        }
+
+        .logo-section h1 {
+            font-size: 20px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            background: linear-gradient(90deg, var(--accent-cyan), var(--accent-purple));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .system-status {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .status-badge {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            font-weight: 500;
+            background: rgba(255, 255, 255, 0.04);
+            padding: 6px 14px;
+            border-radius: 20px;
+            border: 1px solid var(--border-color);
+            transition: all 0.3s ease;
+        }
+
+        .status-badge.btn-hover:hover {
+            background: rgba(0, 240, 255, 0.08);
+            border-color: var(--accent-cyan);
+            color: var(--accent-cyan);
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: #ff3b30;
+            box-shadow: 0 0 8px rgba(255, 59, 48, 0.6);
+        }
+
+        .status-dot.active {
+            background-color: #34c759;
+            box-shadow: 0 0 8px rgba(52, 199, 89, 0.6);
+        }
+
+        .status-dot.warning {
+            background-color: var(--accent-cyan);
+            box-shadow: 0 0 8px rgba(0, 240, 255, 0.6);
+            animation: pulse 1.5s infinite alternate;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 0.6; }
+            100% { transform: scale(1.2); opacity: 1; }
+        }
+
+        /* Main Workspace Container */
+        .workspace {
+            display: flex;
+            flex: 1;
+            max-width: 1400px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 30px;
+            gap: 30px;
+            height: calc(100vh - 78px);
+        }
+
+        /* Chat Panel (Left/Center) */
+        .chat-container {
+            display: flex;
+            flex-direction: column;
+            flex: 1.4;
+            background: var(--card-bg);
+            backdrop-filter: blur(16px);
+            border-radius: 16px;
+            border: 1px solid var(--border-color);
+            overflow: hidden;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        .chat-feed {
+            flex: 1;
+            padding: 24px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            scroll-behavior: smooth;
+        }
+
+        /* Message Bubbles */
+        .msg {
+            display: flex;
+            flex-direction: column;
+            max-width: 85%;
+            animation: slideIn 0.3s ease-out;
+        }
+
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .msg.user {
+            align-self: flex-end;
+        }
+
+        .msg.agent {
+            align-self: flex-start;
+            width: 100%;
+            max-width: 100%;
+        }
+
+        .msg-bubble {
+            padding: 14px 18px;
+            border-radius: 12px;
+            font-size: 15px;
+            line-height: 1.6;
+        }
+
+        .msg.user .msg-bubble {
+            background: linear-gradient(135deg, rgba(157, 78, 221, 0.2), rgba(0, 240, 255, 0.15));
+            border: 1px solid rgba(0, 240, 255, 0.2);
+            color: #ffffff;
+            border-bottom-right-radius: 2px;
+        }
+
+        .msg.agent .msg-bubble {
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            color: var(--text-main);
+            border-bottom-left-radius: 2px;
+        }
+
+        .thought-area {
+            color: var(--accent-cyan);
+            font-style: italic;
+            margin-bottom: 8px;
+            font-size: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .response-area {
+            white-space: pre-wrap;
+            margin-top: 10px;
+        }
+
+        /* Tool Execution Terminal Panel */
+        .terminal-block {
+            background: var(--terminal-bg);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+            margin-top: 12px;
+            overflow: hidden;
+            font-family: 'Fira Code', monospace;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .terminal-header {
+            background: #161825;
+            padding: 10px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            font-size: 12px;
+        }
+
+        .terminal-header-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--text-muted);
+        }
+
+        .dot-indicator {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: var(--accent-cyan);
+        }
+
+        .terminal-content {
+            padding: 16px;
+            font-size: 13px;
+            line-height: 1.5;
+            overflow-x: auto;
+            max-height: 250px;
+            overflow-y: auto;
+        }
+
+        .code-input-block {
+            color: #7ec699;
+            white-space: pre-wrap;
+            margin-bottom: 14px;
+            border-bottom: 1px dashed rgba(255, 255, 255, 0.05);
+            padding-bottom: 12px;
+        }
+
+        .terminal-log-output {
+            color: #f8f8f2;
+            white-space: pre-wrap;
+        }
+
+        /* Input Controls */
+        .input-area {
+            padding: 20px;
+            background: rgba(8, 9, 18, 0.4);
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .quick-tags {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .quick-tag {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--border-color);
+            color: var(--text-muted);
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .quick-tag:hover {
+            border-color: var(--accent-cyan);
+            color: var(--accent-cyan);
+            background: rgba(0, 240, 255, 0.03);
+        }
+
+        .chat-input-row {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .chat-input-row textarea {
+            flex: 1;
+            height: 48px;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 12px 16px;
+            color: var(--text-main);
+            font-family: inherit;
+            font-size: 14px;
+            resize: none;
+            outline: none;
+            transition: border-color 0.2s ease;
+        }
+
+        .chat-input-row textarea:focus {
+            border-color: var(--accent-cyan);
+        }
+
+        .send-btn {
+            background: linear-gradient(135deg, var(--accent-purple), var(--accent-cyan));
+            border: none;
+            color: white;
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 500;
+            font-size: 14px;
+            height: 48px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: transform 0.1s ease, box-shadow 0.2s ease;
+            box-shadow: 0 0 10px rgba(0, 240, 255, 0.2);
+        }
+
+        .send-btn:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 0 15px rgba(0, 240, 255, 0.35);
+        }
+
+        .send-btn:active {
+            transform: translateY(1px);
+        }
+
+        /* Sidebar Info Panel (Right) */
+        .info-sidebar {
+            flex: 0.6;
+            background: var(--card-bg);
+            backdrop-filter: blur(16px);
+            border-radius: 16px;
+            border: 1px solid var(--border-color);
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        .info-section h3 {
+            font-size: 15px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--accent-purple);
+            margin-bottom: 14px;
+        }
+
+        .info-section p {
+            font-size: 14px;
+            line-height: 1.6;
+            color: var(--text-muted);
+        }
+
+        .specs-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .spec-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 13px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+            padding-bottom: 8px;
+        }
+
+        .spec-label {
+            color: var(--text-muted);
+        }
+
+        .spec-value {
+            color: var(--text-main);
+            font-weight: 500;
+        }
+
+        .spec-value.cyan {
+            color: var(--accent-cyan);
+            font-family: 'Fira Code', monospace;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .caret {
+            display: inline-block;
+            width: 2px;
+            height: 14px;
+            background-color: var(--accent-cyan);
+            margin-left: 2px;
+            animation: blink 0.8s infinite;
+            vertical-align: middle;
+        }
+
+        @keyframes blink {
+            50% { opacity: 0; }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="logo-section">
+            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M4.5 16.5C4.5 15.6716 5.17157 15 6 15H18C18.8284 15 19.5 15.6716 19.5 16.5V19.5C19.5 20.3284 18.8284 21 18 21H6C5.17157 21 4.5 20.3284 4.5 19.5V16.5Z" stroke="#00f0ff" stroke-width="2"/>
+                <path d="M8.5 15V9.5C8.5 7.567 10.067 6 12 6C13.933 6 15.5 7.567 15.5 9.5V15" stroke="#9d4edd" stroke-width="2" stroke-linecap="round"/>
+                <circle cx="12" cy="11" r="1.5" fill="#00f0ff"/>
+            </svg>
+            <h1>AI Data Scientist Control Center</h1>
+        </div>
+        <div class="system-status">
+            <!-- Upload CSV Button Badge -->
+            <div class="status-badge btn-hover" style="cursor: pointer;" onclick="document.getElementById('csv-upload').click()">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="17 8 12 3 7 8"/>
+                    <line x1="12" y1="3" x2="12" y2="15"/>
+                </svg>
+                <span id="upload-status">Upload CSV</span>
+                <input type="file" id="csv-upload" style="display: none;" accept=".csv" onchange="uploadCSV(this)">
+            </div>
+            <div class="status-badge">
+                <div class="status-dot warning" id="ws-dot"></div>
+                <span id="ws-text">Connecting WebSocket...</span>
+            </div>
+            <div class="status-badge">
+                <div class="status-dot active" id="pool-dot"></div>
+                <span>Pool Status: 3 Warm Sandboxes</span>
+            </div>
+        </div>
+    </header>
+
+    <div class="workspace">
+        <!-- Chat Control Center -->
+        <div class="chat-container">
+            <div class="chat-feed" id="chat-feed">
+                <!-- Welcome Message -->
+                <div class="msg agent">
+                    <div class="msg-bubble">
+                        <div class="thought-area">DATA SCIENTIST SYSTEM READY</div>
+                        <div class="response-area">Welcome to the AI Data Scientist Control Center.
+
+**Step 1:** Upload a CSV file by clicking the **"Upload CSV"** button in the header.
+**Step 2:** Ask the agent to analyze it or generate a chart (e.g. *"Show a line plot of my data"* or *"Provide data summary diagnostics"*).
+
+The agent will write Python code using `pandas` and `matplotlib` to load your data from `/mnt/data/` inside a secure sandbox. Any generated plots will be base64-streamed and displayed inline right inside the chat window. All sandbox actions are strictly limited for security (no host kernel privileges, CPU throttled, no network access).</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="input-area">
+                <div class="quick-tags">
+                    <div class="quick-tag" onclick="useQuickTag('Analyze my uploaded CSV file and print summary diagnostics')">Summarize Dataset</div>
+                    <div class="quick-tag" onclick="useQuickTag('Generate a visualization plot of the columns in my uploaded file')">Generate Data Plot</div>
+                    <div class="quick-tag" onclick="useQuickTag('Test network connectivity inside the container to verify sandbox isolation')">Test Network Block</div>
+                    <div class="quick-tag" onclick="useQuickTag('Inspect local sandbox memory configuration limits')">Check Container RAM</div>
+                </div>
+                <div class="chat-input-row">
+                    <textarea id="chat-input" placeholder="Type a prompt for the data scientist agent (e.g. Show me a line plot of the sales column)..." onkeydown="handleKeyDown(event)"></textarea>
+                    <button class="send-btn" id="send-btn" onclick="sendMessage()">
+                        <span>Send</span>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M22 2L11 13M22 2L15 22L11 13M22 2L2 9L11 13" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- System Specifications Panel -->
+        <div class="info-sidebar">
+            <div class="info-section">
+                <h3>Data Sandbox Specifications</h3>
+                <div class="specs-list" style="margin-top: 10px;">
+                    <div class="spec-item">
+                        <span class="spec-label">RAM Limit</span>
+                        <span class="spec-value cyan">64 MB</span>
+                    </div>
+                    <div class="spec-item">
+                        <span class="spec-label">CPU Share Limit</span>
+                        <span class="spec-value cyan">10% of Core</span>
+                    </div>
+                    <div class="spec-item">
+                        <span class="spec-label">Shared Volume Mount</span>
+                        <span class="spec-value cyan">./shared_data -> /mnt/data</span>
+                    </div>
+                    <div class="spec-item">
+                        <span class="spec-label">Pre-installed Libraries</span>
+                        <span class="spec-value cyan">pandas, numpy, matplotlib</span>
+                    </div>
+                    <div class="spec-item">
+                        <span class="spec-label">Security Profile</span>
+                        <span class="spec-value cyan">network='none', cap_drop=ALL</span>
+                    </div>
+                    <div class="spec-item">
+                        <span class="spec-label">Base Image</span>
+                        <span class="spec-value cyan">python:3.11-slim</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="info-section">
+                <h3>Real-Time Lifespan</h3>
+                <p>The backend maintains a pool capacity of 3 idle, pre-started, warm containers. When you submit a request:</p>
+                <p style="margin-top: 8px; font-size: 13px; border-left: 2px solid var(--accent-purple); padding-left: 10px;">
+                    1. The agent acquires a container immediately from the warm queue (0ms wait time).<br>
+                    2. The background replenisher task instantly fires to provision a new container to keep the pool full.<br>
+                    3. The script finishes execution, and the consumed container is deleted completely.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let ws;
+        const chatFeed = document.getElementById('chat-feed');
+        const chatInput = document.getElementById('chat-input');
+        const sendBtn = document.getElementById('send-btn');
+        const wsDot = document.getElementById('ws-dot');
+        const wsText = document.getElementById('ws-text');
+
+        // Connect to FastAPI WebSocket endpoint
+        function connectWS() {
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsUrl = `${protocol}//${window.location.host}/ws/chat`;
+            
+            ws = new WebSocket(wsUrl);
+
+            ws.onopen = () => {
+                wsDot.className = 'status-dot active';
+                wsText.textContent = 'Agent Connected';
+                chatInput.disabled = false;
+                sendBtn.disabled = false;
+            };
+
+            ws.onclose = () => {
+                wsDot.className = 'status-dot';
+                wsText.textContent = 'Disconnected. Retrying...';
+                chatInput.disabled = true;
+                sendBtn.disabled = true;
+                setTimeout(connectWS, 3000);
+            };
+
+            ws.onerror = (err) => {
+                console.error('WS Error:', err);
+                ws.close();
+            };
+
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                handleMessageChunk(data);
+            };
+        }
+
+        // Upload CSV logic
+        function uploadCSV(input) {
+            const file = input.files[0];
+            if (!file) return;
+
+            const uploadStatus = document.getElementById('upload-status');
+            const originalText = uploadStatus.textContent;
+            uploadStatus.textContent = 'Uploading...';
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            fetch('/upload', {
+                method: 'POST',
+                body: formData
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    uploadStatus.textContent = `Dataset: ${file.name}`;
+                    // Make status text glow green briefly
+                    uploadStatus.parentElement.style.borderColor = '#34c759';
+                    uploadStatus.style.color = '#34c759';
+                    setTimeout(() => {
+                        uploadStatus.parentElement.style.borderColor = '';
+                        uploadStatus.style.color = '';
+                    }, 4000);
+                } else {
+                    alert('Upload failed: ' + data.message);
+                    uploadStatus.textContent = originalText;
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                alert('Upload error: ' + err.message);
+                uploadStatus.textContent = originalText;
+            });
+        }
+
+        // Active msg DOM references for streaming
+        let currentAgentMsg = null;
+        let currentThoughtDiv = null;
+        let currentResponseDiv = null;
+        let currentTerminalBlock = null;
+        let currentTerminalLogs = null;
+
+        function handleMessageChunk(data) {
+            if (!currentAgentMsg) {
+                createAgentBubble();
+            }
+
+            if (data.type === 'thought') {
+                if (!currentThoughtDiv) {
+                    currentThoughtDiv = document.createElement('div');
+                    currentThoughtDiv.className = 'thought-area';
+                    currentThoughtDiv.innerHTML = '<strong>Thinking Process:</strong><span class="thought-content"></span>';
+                    currentAgentMsg.querySelector('.msg-bubble').prepend(currentThoughtDiv);
+                }
+                const contentSpan = currentThoughtDiv.querySelector('.thought-content');
+                contentSpan.textContent += data.content;
+                chatFeed.scrollTop = chatFeed.scrollHeight;
+            } 
+            else if (data.type === 'tool_start') {
+                // Initialize the terminal block
+                currentTerminalBlock = document.createElement('div');
+                currentTerminalBlock.className = 'terminal-block';
+                currentTerminalBlock.innerHTML = `
+                    <div class="terminal-header">
+                        <div class="terminal-header-title">
+                            <div class="dot-indicator"></div>
+                            <span>execute_secure_python (AI Data Scientist)</span>
+                        </div>
+                        <span style="color: var(--accent-purple);">Running...</span>
+                    </div>
+                    <div class="terminal-content">
+                        <div class="code-input-block"><code>${escapeHtml(data.code)}</code></div>
+                        <div class="terminal-log-output">Spawning sandbox & executing script...<span class="caret"></span></div>
+                    </div>
+                `;
+                currentAgentMsg.querySelector('.msg-bubble').appendChild(currentTerminalBlock);
+                currentTerminalLogs = currentTerminalBlock.querySelector('.terminal-log-output');
+                chatFeed.scrollTop = chatFeed.scrollHeight;
+            } 
+            else if (data.type === 'tool_end') {
+                // Populate output logs in terminal
+                if (currentTerminalLogs) {
+                    const caret = currentTerminalLogs.querySelector('.caret');
+                    if (caret) caret.remove();
+                    
+                    currentTerminalLogs.textContent = data.output;
+                    const headerStatus = currentTerminalBlock.querySelector('.terminal-header span');
+                    if (headerStatus) {
+                        headerStatus.textContent = 'Exited: Code 0';
+                        headerStatus.style.color = '#34c759';
+                    }
+                    const dot = currentTerminalBlock.querySelector('.dot-indicator');
+                    if (dot) {
+                        dot.style.backgroundColor = '#34c759';
+                    }
+                }
+                chatFeed.scrollTop = chatFeed.scrollHeight;
+            } 
+            else if (data.type === 'image') {
+                // Render the Base64 image payload as an inline <img> tag
+                const imgElement = document.createElement('img');
+                imgElement.src = `data:image/png;base64,${data.data}`;
+                imgElement.style.maxWidth = '100%';
+                imgElement.style.borderRadius = '10px';
+                imgElement.style.marginTop = '12px';
+                imgElement.style.border = '1px solid rgba(255, 255, 255, 0.15)';
+                imgElement.style.boxShadow = '0 4px 20px rgba(0, 0, 0, 0.5)';
+                imgElement.style.animation = 'slideIn 0.3s ease-out';
+                
+                currentAgentMsg.querySelector('.msg-bubble').appendChild(imgElement);
+                chatFeed.scrollTop = chatFeed.scrollHeight;
+            }
+            else if (data.type === 'response') {
+                if (!currentResponseDiv) {
+                    currentResponseDiv = document.createElement('div');
+                    currentResponseDiv.className = 'response-area';
+                    currentAgentMsg.querySelector('.msg-bubble').appendChild(currentResponseDiv);
+                }
+                currentResponseDiv.textContent += data.content;
+                chatFeed.scrollTop = chatFeed.scrollHeight;
+            }
+        }
+
+        function createAgentBubble() {
+            currentAgentMsg = document.createElement('div');
+            currentAgentMsg.className = 'msg agent';
+            currentAgentMsg.innerHTML = `
+                <div class="msg-bubble">
+                </div>
+            `;
+            chatFeed.appendChild(currentAgentMsg);
+            chatFeed.scrollTop = chatFeed.scrollHeight;
+        }
+
+        function sendMessage() {
+            const text = chatInput.value.trim();
+            if (!text || !ws || ws.readyState !== WebSocket.OPEN) return;
+
+            // Reset current stream pointers
+            currentAgentMsg = null;
+            currentThoughtDiv = null;
+            currentResponseDiv = null;
+            currentTerminalBlock = null;
+            currentTerminalLogs = null;
+
+            // Render User Bubble
+            const userMsg = document.createElement('div');
+            userMsg.className = 'msg user';
+            userMsg.innerHTML = `
+                <div class="msg-bubble">${escapeHtml(text)}</div>
+            `;
+            chatFeed.appendChild(userMsg);
+            
+            // Send query
+            ws.send(text);
+            chatInput.value = '';
+            chatFeed.scrollTop = chatFeed.scrollHeight;
+        }
+
+        function handleKeyDown(event) {
+            if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                sendMessage();
+            }
+        }
+
+        function useQuickTag(val) {
+            chatInput.value = val;
+            sendMessage();
+        }
+
+        function escapeHtml(text) {
+            return text
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        // Initialize on page load
+        window.addEventListener('load', () => {
+            chatInput.disabled = true;
+            sendBtn.disabled = true;
+            connectWS();
+        });
+    </script>
+</body>
+</html>

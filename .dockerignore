@@ -1,0 +1,6 @@
+venv
+shared_data
+.git
+.gemini
+.system_generated
+*.log

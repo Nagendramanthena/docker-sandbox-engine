@@ -1,0 +1,14 @@
+FROM python:3.11-slim
+
+# Set environment variables to keep Python buffering disabled and optimize pip
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
+
+# Install pandas, numpy, and matplotlib inside the image
+RUN pip install --no-cache-dir pandas numpy matplotlib
+
+# Set the default working directory
+WORKDIR /tmp
+
+# Default command to keep the container running for sandbox pools
+CMD ["tail", "-f", "/dev/null"]
